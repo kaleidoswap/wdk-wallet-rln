@@ -1,6 +1,6 @@
 {
-  "name": "@kaleidorg/wdk-wallet-rln",
-  "version": "1.0.0-beta.5",
+  "name": "@kaleidoswap/wdk-wallet-rln",
+  "version": "1.0.0-beta.6",
   "description": "WDK wallet adapter for an RGB Lightning Node (RLN) — connects an existing RLN HTTP daemon to the WDK account model.",
   "keywords": [
     "wdk",
@@ -30,9 +30,6 @@
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
     "test:coverage": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage"
   },
-  "dependencies": {
-    "kaleido-sdk": "^0.1.18"
-  },
   "peerDependencies": {
     "@tetherto/wdk-wallet": "^1.0.0-beta.6"
   },
@@ -51,5 +48,8 @@
       "bare.js",
       "tests/**/*.js"
     ]
+  },
+  "dependencies": {
+    "@kaleidoswap/rln-sdk": "^0.1.0"
   }
 }

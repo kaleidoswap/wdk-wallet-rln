@@ -211,6 +211,7 @@ describe('RlnAccount', () => {
       expect(body.address).toBe('tb1qrecipient')
       expect(body.amount).toBe(50000)
       expect(body.fee_rate).toBe(3)
+      expect(body.skip_sync).toBe(false)
     })
 
     test('keyPair.privateKey is always null', () => {
@@ -233,6 +234,45 @@ describe('RlnAccount', () => {
   })
 
   // -------------------------------------------------------------------------
+  describe('RLN v0.11 request bodies', () => {
+    test('listTransfers() filters by asset id', async () => {
+      const account = createAccount({ transfers: [] })
+      await account.listTransfers(ASSET_ID)
+
+      expect(getRequestUrl()).toContain('/listtransfers')
+      expect(await getRequestBody()).toEqual({ asset_filter: { type: 'Id', value: ASSET_ID } })
+    })
+
+    test('listTransfers() without an asset id lists every transfer', async () => {
+      const account = createAccount({ transfers: [] })
+      await account.listTransfers()
+
+      expect(await getRequestBody()).toEqual({ asset_filter: { type: 'AnyOrNone' } })
+    })
+
+    test('sendRgb() sets an expiration timestamp', async () => {
+      const account = createAccount({ txid: 'txid-1' })
+      const before = Math.floor(Date.now() / 1000)
+      await account.sendRgb({ recipientMap: {} })
+
+      expect(getRequestUrl()).toContain('/sendrgb')
+      const body = await getRequestBody()
+      expect(body.expiration_timestamp).toBeGreaterThanOrEqual(before + 86400)
+      expect(body.donation).toBe(false)
+    })
+
+    test('openChannel() opens anchor channels by default', async () => {
+      const account = createAccount({ temporary_channel_id: 'tmp-1' })
+      await account.openChannel({ peerPubkeyAndAddr: 'pk@host:9735', capacitySat: 100000 })
+
+      expect(getRequestUrl()).toContain('/openchannel')
+      const body = await getRequestBody()
+      expect(body.with_anchors).toBe(true)
+      expect(body.public).toBe(false)
+    })
+  })
+
+  // -------------------------------------------------------------------------
   describe('createRgbInvoice()', () => {
     test('calls /rgbinvoice with asset_id and the node-required fields', async () => {
       const account = createAccount(MOCK_RGB_INVOICE)
@@ -248,6 +288,15 @@ describe('RlnAccount', () => {
       expect(body.min_confirmations).toBe(1)
       expect(typeof body.expiration_timestamp).toBe('number')
       expect(body.duration_seconds).toBeUndefined()
+      expect(body.transport_endpoints).toEqual([])
+    })
+
+    test('forwards transport endpoints', async () => {
+      const account = createAccount(MOCK_RGB_INVOICE)
+      await account.createRgbInvoice({ assetId: ASSET_ID, transportEndpoints: ['rpc://proxy.example/json-rpc'] })
+
+      const body = await getRequestBody()
+      expect(body.transport_endpoints).toEqual(['rpc://proxy.example/json-rpc'])
     })
 
     test('includes a Fungible assignment when amount is provided', async () => {
