@@ -14,8 +14,7 @@
 
 'use strict'
 
-import { HttpClient } from 'kaleido-sdk'
-import { RlnClient } from 'kaleido-sdk/rln'
+import { RlnClient } from '@kaleidoswap/rln-sdk'
 
 /**
  * WDK-compatible account that wraps an RGB Lightning Node (RLN) HTTP API.
@@ -24,7 +23,7 @@ import { RlnClient } from 'kaleido-sdk/rln'
  * getTokenBalance, transfer) and exposes the full RLN surface for invoices,
  * payments, channels, and asset operations.
  *
- * Delegates all HTTP calls to `RlnClient` from the kaleido-sdk.
+ * Delegates all HTTP calls to `RlnClient` from `@kaleidoswap/rln-sdk`.
  */
 export class RlnAccount {
   /**
@@ -32,19 +31,7 @@ export class RlnAccount {
    * @param {{ apiKey?: string }} [options] - `apiKey` is sent as `Authorization: Bearer` on every node call
    */
   constructor (nodeUrl, { apiKey } = {}) {
-    const url = nodeUrl.replace(/\/$/, '')
-    const http = new HttpClient({ nodeUrl: url })
-    if (apiKey) {
-      // kaleido-sdk's HttpClient applies `apiKey` to the maker client only, so
-      // the credential is injected here on the node client's request path.
-      http.node.use({
-        onRequest ({ request }) {
-          request.headers.set('authorization', `Bearer ${apiKey}`)
-          return undefined
-        }
-      })
-    }
-    this._rln = new RlnClient(http)
+    this._rln = RlnClient.create({ nodeUrl: nodeUrl.replace(/\/$/, ''), apiKey })
     /** @private {null | { publicKey: Uint8Array, privateKey: null }} */
     this._keyPairCache = null
   }
@@ -91,7 +78,7 @@ export class RlnAccount {
    * @returns {Promise<{ hash: string, fee: bigint }>}
    */
   async transfer ({ recipient, amount, feeRate = 3 }) {
-    await this._rln.sendBtc({ address: recipient, amount: Number(amount), fee_rate: feeRate })
+    await this._rln.sendBtc({ address: recipient, amount: Number(amount), fee_rate: feeRate, skip_sync: false })
     // sendbtc returns no txid — callers can use listTransactions() to confirm
     return { hash: '', fee: BigInt(0) }
   }
@@ -157,10 +144,10 @@ export class RlnAccount {
   /**
    * Sends BTC on-chain.
    *
-   * @param {{ address: string, amount: number, feeRate: number }} options
+   * @param {{ address: string, amount: number, feeRate?: number, skipSync?: boolean }} options
    */
-  async sendBtc ({ address, amount, feeRate = 3 }) {
-    return this._rln.sendBtc({ address, amount, fee_rate: feeRate })
+  async sendBtc ({ address, amount, feeRate = 3, skipSync = false }) {
+    return this._rln.sendBtc({ address, amount, fee_rate: feeRate, skip_sync: skipSync })
   }
 
   /**
@@ -238,15 +225,16 @@ export class RlnAccount {
   /**
    * Sends RGB assets on-chain.
    *
-   * @param {{ recipientMap: Record<string, { recipient_id: string, amount: number, transport_endpoints: string[] }[]>, feeRate?: number, donation?: boolean, minConfirmations?: number }} options
+   * @param {{ recipientMap: Record<string, { recipient_id: string, amount: number, transport_endpoints: string[] }[]>, feeRate?: number, donation?: boolean, minConfirmations?: number, durationSeconds?: number }} options
    * @returns {Promise<{ txid: string }>}
    */
-  async sendRgb ({ recipientMap, feeRate = 3, donation = false, minConfirmations = 1 }) {
+  async sendRgb ({ recipientMap, feeRate = 3, donation = false, minConfirmations = 1, durationSeconds = 86400 }) {
     return this._rln.sendRgb({
       recipient_map: recipientMap,
       fee_rate: feeRate,
       donation,
-      min_confirmations: minConfirmations
+      min_confirmations: minConfirmations,
+      expiration_timestamp: Math.floor(Date.now() / 1000) + durationSeconds
     })
   }
 
@@ -257,7 +245,9 @@ export class RlnAccount {
    * @returns {Promise<{ transfers: object[] }>}
    */
   async listTransfers (assetId) {
-    return this._rln.listTransfers({ asset_id: assetId })
+    return this._rln.listTransfers({
+      asset_filter: assetId ? { type: 'Id', value: assetId } : { type: 'AnyOrNone' }
+    })
   }
 
   /**
@@ -290,15 +280,16 @@ export class RlnAccount {
   /**
    * Creates an RGB on-chain invoice for receiving assets (blinded or witness).
    *
-   * @param {{ assetId?: string, amount?: number, durationSeconds?: number, minConfirmations?: number, witness?: boolean }} options
+   * @param {{ assetId?: string, amount?: number, durationSeconds?: number, minConfirmations?: number, witness?: boolean, transportEndpoints?: string[] }} options
    * @returns {Promise<{ recipient_id: string, invoice: string, expiration_timestamp: number }>}
    */
-  async createRgbInvoice ({ assetId, amount, durationSeconds = 86400, minConfirmations = 1, witness = true } = {}) {
+  async createRgbInvoice ({ assetId, amount, durationSeconds = 86400, minConfirmations = 1, witness = true, transportEndpoints = [] } = {}) {
     const body = {
       asset_id: assetId,
       expiration_timestamp: Math.floor(Date.now() / 1000) + durationSeconds,
       min_confirmations: minConfirmations,
-      witness
+      witness,
+      transport_endpoints: transportEndpoints
     }
     if (amount != null) {
       body.assignment = { type: 'Fungible', value: amount }
@@ -377,17 +368,18 @@ export class RlnAccount {
   /**
    * Opens a new Lightning channel.
    *
-   * @param {{ peerPubkeyAndAddr: string, capacitySat: number, pushMsat?: number, assetId?: string, assetAmount?: number, isPublic?: boolean }} options
+   * @param {{ peerPubkeyAndAddr: string, capacitySat: number, pushMsat?: number, assetId?: string, assetAmount?: number, isPublic?: boolean, withAnchors?: boolean }} options
    * @returns {Promise<{ temporary_channel_id: string }>}
    */
-  async openChannel ({ peerPubkeyAndAddr, capacitySat, pushMsat = 0, assetId, assetAmount, isPublic = false }) {
+  async openChannel ({ peerPubkeyAndAddr, capacitySat, pushMsat = 0, assetId, assetAmount, isPublic = false, withAnchors = true }) {
     return this._rln.openChannel({
       peer_pubkey_and_opt_addr: peerPubkeyAndAddr,
       capacity_sat: capacitySat,
       push_msat: pushMsat,
       asset_id: assetId,
       asset_amount: assetAmount,
-      public: isPublic
+      public: isPublic,
+      with_anchors: withAnchors
     })
   }
 
@@ -451,10 +443,7 @@ export class RlnAccount {
    * @param {string} swapstring - Swapstring from atomic init
    */
   async atomicTaker (swapstring) {
-    if (typeof this._rln.whitelistSwap === 'function') {
-      return this._rln.whitelistSwap({ swapstring })
-    }
-    return this._rln.taker({ swapstring })
+    return this._rln.whitelistSwap({ swapstring })
   }
 
   /**

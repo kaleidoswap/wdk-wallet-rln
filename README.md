@@ -1,6 +1,6 @@
-# @kaleidorg/wdk-wallet-rln
+# @kaleidoswap/wdk-wallet-rln
 
-WDK wallet adapter for an **RGB Lightning Node (RLN)** — connects an existing RLN HTTP daemon to the WDK account model.
+WDK wallet adapter for an **RGB Lightning Node (RLN)** — connects an existing RLN HTTP daemon to the WDK account model. Requires RGB Lightning Node v0.11.
 
 ## Overview
 
@@ -15,13 +15,12 @@ WDK host app
 **Key properties:**
 - The RLN node owns its keys — the WDK seed is accepted but not used for derivation
 - `getAccount()` always returns the same single `RlnAccount` (the node itself)
-- All balance and transfer calls go through the node's REST API via native `fetch`
-- No extra runtime dependencies
+- All balance and transfer calls go through the node's REST API via [`@kaleidoswap/rln-sdk`](https://www.npmjs.com/package/@kaleidoswap/rln-sdk)
 
 ## Installation
 
 ```bash
-npm install @kaleidorg/wdk-wallet-rln
+npm install @kaleidoswap/wdk-wallet-rln
 ```
 
 Requires `@tetherto/wdk-wallet` as a peer dependency:
@@ -33,7 +32,7 @@ npm install @tetherto/wdk-wallet
 ## Usage
 
 ```js
-import RlnWalletManager from '@kaleidorg/wdk-wallet-rln'
+import RlnWalletManager from '@kaleidoswap/wdk-wallet-rln'
 
 const manager = new RlnWalletManager(null, {
   nodeUrl: 'http://localhost:3001'
@@ -139,22 +138,16 @@ Wraps the full RLN REST API surface.
 | Option | Required | Description |
 |--------|----------|-------------|
 | `nodeUrl` | ✅ | Base URL of the RLN daemon (e.g. `http://localhost:3001`) |
+| `apiKey` | | Sent as `Authorization: Bearer` on every node call |
 
 ## WDK Integration Example
 
 ```js
-import { WalletManager } from '@tetherto/wdk-wallet'
-import RlnWalletManager from '@kaleidorg/wdk-wallet-rln'
-import KaleidoswapProtocol from '@kaleidorg/wdk-protocol-swap-kaleidoswap'
+import RlnWalletManager from '@kaleidoswap/wdk-wallet-rln'
 
-// Register the wallet
 const manager = new RlnWalletManager(null, { nodeUrl: 'http://localhost:3001' })
 const account = await manager.getAccount()
-
-// Register the swap protocol
-account.registerProtocol('bitcoin', 'kaleidoswap', KaleidoswapProtocol, {
-  baseUrl: 'https://api.kaleidoswap.com'
-})
+const sats = await account.getBalance()
 ```
 
 ## Tests
@@ -163,7 +156,7 @@ account.registerProtocol('bitcoin', 'kaleidoswap', KaleidoswapProtocol, {
 npm test
 ```
 
-22 unit tests covering `RlnWalletManager` and `RlnAccount` (all pass with mocked HTTP).
+Unit tests cover `RlnWalletManager` and `RlnAccount` against a mocked node.
 
 ## License
 
