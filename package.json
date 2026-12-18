@@ -50,6 +50,6 @@
     ]
   },
   "dependencies": {
-    "@kaleidoswap/rln-sdk": "^0.1.0"
+    "@kaleidoswap/rln-sdk": "^0.2.0"
   }
 }
